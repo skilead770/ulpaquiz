@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebaseClient';
 import { API_BASE_URL } from '../config';
-import { getTodayInJerusalem, isQuizDateAvailable } from '../quizSchedule';
+import { getTodayInJerusalem, isQuizDateAvailable, uniqueQuizzesByDate } from '../quizSchedule';
 import {
   Student,
   DailyHalacha,
@@ -94,9 +94,10 @@ export async function fetchHalachot(dates?: string[]): Promise<DailyHalacha[]> {
 
 export async function fetchHalachaByDate(date: string): Promise<DailyHalacha> {
   try {
-    const snap = await getDocs(query(collection(db, 'halachot'), where('date', '==', date), limit(1)));
+    const snap = await getDocs(query(collection(db, 'halachot'), where('date', '==', date)));
     if (!snap.empty) {
-      return snap.docs[0].data() as DailyHalacha;
+      const candidates = snap.docs.map((d) => d.data() as DailyHalacha);
+      return uniqueQuizzesByDate(candidates)[0];
     }
   } catch (e) {
     console.info('[Firestore] Direct halacha-by-date read failed, falling back to API:', e);
@@ -111,12 +112,11 @@ export async function fetchHalachaByDate(date: string): Promise<DailyHalacha> {
     console.info('[API] Falling back to seeded Firestore for fetchHalachaByDate');
   }
   const halachot = await getOrSeedFirestoreHalachot();
-  const found = halachot.find((h) => h.date === date);
-  if (!found) {
-    if (halachot.length > 0) return halachot[0];
+  const matching = uniqueQuizzesByDate(halachot.filter((h) => h.date === date));
+  if (matching.length === 0) {
     throw new Error('הלכה לא נמצאה לתאריך זה');
   }
-  return found;
+  return matching[0];
 }
 
 export async function submitQuizApi(
@@ -146,11 +146,11 @@ export async function submitQuizApi(
 
   // Firestore-first write path for the scoring workflow.
   try {
-    const halachaSnap = await getDocs(query(collection(db, 'halachot'), where('date', '==', date), limit(1)));
+    const halachaSnap = await getDocs(query(collection(db, 'halachot'), where('date', '==', date)));
     if (halachaSnap.empty) {
       throw new Error('הלכה לא נמצאה לתאריך זה');
     }
-    const halacha = halachaSnap.docs[0].data() as DailyHalacha;
+    const halacha = uniqueQuizzesByDate(halachaSnap.docs.map((d) => d.data() as DailyHalacha))[0];
     if (halacha.quizEnabled === false) {
       throw new Error('המנהלת השביתה את החידון לתאריך זה');
     }

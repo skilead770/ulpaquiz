@@ -158,17 +158,17 @@ export const HalachotTab: React.FC<HalachotTabProps> = ({
           <div>
             <h5 className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-amber-700" />
-              סנכרון מיידי ממאגר ההלכות המובנה (489 הלכות לשנת תשפ״ז)
+              סנכרון מיידי ממאגר ההלכות המובנה (376 הלכות לשנת תשפ״ז)
             </h5>
             <p className="text-[11px] text-amber-900 mt-0.5">
-              טוען ישירות את כל ההלכות והתאריכים המנותחים מתוך data/db.json אל מסד הנתונים Firestore.
+              טוען ישירות את מאגר ההלכות הנקי והמאומת לפי הלוח העברי אל מסד הנתונים Firestore.
             </p>
           </div>
           <button
             type="button"
             onClick={async () => {
               setIsImportingDoc(true);
-              setImportDocMsg({ type: 'info', text: 'טוען 489 הלכות ומסנכרן ל-Firestore...' });
+              setImportDocMsg({ type: 'info', text: 'טוען הלכות ומסנכרן ל-Firestore...' });
               try {
                 const { default: yearHalachot } = await import('../../../data/yearHalachot.json');
                 const res = await bulkImportHalachotApi(yearHalachot as DailyHalacha[]);
@@ -188,7 +188,7 @@ export const HalachotTab: React.FC<HalachotTabProps> = ({
             className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-4 rounded-xl text-xs flex items-center gap-2 shrink-0 disabled:opacity-50 shadow-xs cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isImportingDoc ? 'animate-spin' : ''}`} />
-            <span>{isImportingDoc ? 'מסנכרן...' : 'סנכרן את כל 489 ההלכות עכשיו'}</span>
+            <span>{isImportingDoc ? 'מסנכרן...' : 'סנכרן את כל 376 ההלכות עכשיו'}</span>
           </button>
         </div>
 

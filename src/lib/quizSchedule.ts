@@ -149,23 +149,48 @@ export function formatShortHebrewDateLabel(hebrewDate?: string): string {
 
   // Extract day and month if present in hebrewDate (e.g. "יום שישי ח' בטבת", "כ\"ב אלול תשפ\"ז", "ט' באלול, שבת פרשת כי תצא")
   const match = trimmed.match(
-    /([א-ת]['"״׳]?[א-ת]?)\s+(ב?(?:תשרי|חשון|מרחשון|כסלו|טבת|שבט|אדר(?:\s+(?:[אב]'|ראשון|שני))?|ניסן|אייר|סיון|סיוון|תמוז|אב|אלול))/
+    /([א-ת]['"״׳]?[א-ת]?)\s+(ב?(?:תשרי|חשוון|חשון|מרחשוון|מרחשון|כסלו|טבת|שבט|אדר(?:\s+(?:[אב]['"״׳]?|ראשון|שני))?|ניסן|אייר|סיון|סיוון|תמוז|אב|אלול))/
   );
   if (match) {
     const day = match[1].replace(/׳/g, "'").replace(/״/g, '"');
-    const month = match[2];
+    const month = match[2].replace(/׳/g, "'").replace(/״/g, '"');
     return `${day} ${month}`;
   }
 
   const parts = trimmed.split(/\s+/);
   if (parts.length >= 2) {
-    const monthNames = ['תשרי', 'חשון', 'כסלו', 'טבת', 'שבט', 'אדר', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול'];
+    const monthNames = ['תשרי', 'חשון', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר', 'ניסן', 'אייר', 'סיון', 'סיוון', 'תמוז', 'אב', 'אלול'];
     if (monthNames.some((m) => parts[1].includes(m))) {
       return `${parts[0]} ${parts[1]}`;
     }
   }
 
   return '';
+}
+
+function normalizeDayAndMonthComparison(label: string): string {
+  return label
+    .replace(/[\u0591-\u05C7]/g, '')
+    .replace(/׳/g, "'")
+    .replace(/״/g, '"')
+    .replace(/^ב/, '')
+    .replace(/\s+ב/g, ' ')
+    .replace(/מרחשוון|מרחשון|חשוון/g, 'חשון')
+    .replace(/סיוון/g, 'סיון')
+    .replace(/אדר\s+ראשון/g, 'אדר א')
+    .replace(/אדר\s+שני/g, 'אדר ב')
+    .replace(/אדר\s+([אב])['"]/g, 'אדר $1')
+    .trim();
+}
+
+export function doesHalachaMatchGregorianDate(
+  hebrewDate: string | undefined,
+  gregorianDate: string
+): boolean {
+  const shortLabel = formatShortHebrewDateLabel(hebrewDate);
+  const expectedLabel = getHebrewDateOnly(gregorianDate);
+  if (!shortLabel || !expectedLabel) return false;
+  return normalizeDayAndMonthComparison(shortLabel) === normalizeDayAndMonthComparison(expectedLabel);
 }
 
 export function getHebrewDayAndDateLabel(gregorianDate: string): string {
@@ -206,7 +231,10 @@ function getShabbatLabel(gregorianDate: string): string | null {
 }
 
 export function formatQuizDateLabel(hebrewDate: string | undefined, gregorianDate: string): string {
-  const hebDateOnly = formatShortHebrewDateLabel(hebrewDate) || getHebrewDateOnly(gregorianDate) || gregorianDate;
+  const shortHebrewDate = doesHalachaMatchGregorianDate(hebrewDate, gregorianDate)
+    ? formatShortHebrewDateLabel(hebrewDate)
+    : '';
+  const hebDateOnly = shortHebrewDate || getHebrewDateOnly(gregorianDate) || gregorianDate;
   const shabbatLabel = getShabbatLabel(gregorianDate);
   if (shabbatLabel) {
     return `${shabbatLabel} • ${hebDateOnly}`;
@@ -220,12 +248,32 @@ export function formatQuizDateLabel(hebrewDate: string | undefined, gregorianDat
   return dayName ? `${dayName} • ${hebDateOnly}` : hebDateOnly;
 }
 
-export function uniqueQuizzesByDate<T extends { date: string }>(quizzes: T[]): T[] {
-  const seenDates = new Set<string>();
+function scoreQuizCandidateForDate<T extends { date: string; hebrewDate?: string; quizEnabled?: boolean }>(
+  quiz: T
+): number {
+  let score = 0;
+  if (doesHalachaMatchGregorianDate(quiz.hebrewDate, quiz.date)) {
+    score += 100;
+  } else if (formatShortHebrewDateLabel(quiz.hebrewDate)) {
+    score += 10;
+  }
+  if (quiz.quizEnabled !== false) {
+    score += 1;
+  }
+  return score;
+}
 
-  return quizzes.filter((quiz) => {
-    if (seenDates.has(quiz.date)) return false;
-    seenDates.add(quiz.date);
-    return true;
-  });
+export function uniqueQuizzesByDate<T extends { date: string; hebrewDate?: string; quizEnabled?: boolean }>(
+  quizzes: T[]
+): T[] {
+  const bestByDate = new Map<string, T>();
+
+  for (const quiz of quizzes) {
+    const existing = bestByDate.get(quiz.date);
+    if (!existing || scoreQuizCandidateForDate(quiz) > scoreQuizCandidateForDate(existing)) {
+      bestByDate.set(quiz.date, quiz);
+    }
+  }
+
+  return Array.from(bestByDate.values());
 }
